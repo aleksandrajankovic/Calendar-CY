@@ -7,7 +7,7 @@ import { rowdies } from "@/app/fonts";
 
 export default function CalendarMobileStack({ adminPreview = false }) {
   const [days, setDays] = useState([]);
-  const [lang, setLang] = useState("pt");
+  const [lang, setLang] = useState("el");
   const [activeIndex, setActiveIndex] = useState(0);
   const [touchStartY, setTouchStartY] = useState(null);
 
@@ -18,8 +18,6 @@ export default function CalendarMobileStack({ adminPreview = false }) {
     try {
       const payload = JSON.parse(dataEl.textContent || "{}");
       const allDays = Array.isArray(payload.days) ? payload.days : [];
-
-      if (payload.lang) setLang(payload.lang);
 
       const year = payload.year;
       const month = payload.month;
@@ -65,8 +63,13 @@ export default function CalendarMobileStack({ adminPreview = false }) {
       }
       if (todayIndex === -1) todayIndex = 0;
 
-      setDays(combinedDays);
-      setActiveIndex(todayIndex >= 0 ? todayIndex : 0);
+      const payloadLang = payload.lang;
+      const initialIndex = todayIndex >= 0 ? todayIndex : 0;
+      setTimeout(() => {
+        if (payloadLang) setLang(payloadLang);
+        setDays(combinedDays);
+        setActiveIndex(initialIndex);
+      }, 0);
     } catch {
       // ignore
     }

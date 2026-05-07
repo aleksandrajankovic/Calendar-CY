@@ -58,7 +58,7 @@ export function useWeeklyData() {
         buttonColor: payload.buttonColor ?? "green",
 
         translations: payload.translations || null,
-        defaultLang: payload.defaultLang || "pt",
+        defaultLang: payload.defaultLang || "el",
 
         category: payload.category || "ALL",
       }),

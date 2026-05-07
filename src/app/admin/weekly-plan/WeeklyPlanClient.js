@@ -52,6 +52,7 @@ export default function WeeklyPlanAdmin() {
         button: "",
         icon: "",
         active: true,
+        scratch: false,
         rich: null,
         richHtml: null,
         buttonColor: "green",

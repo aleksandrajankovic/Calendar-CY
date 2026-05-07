@@ -1,19 +1,20 @@
 // src/app/CalendarPageShell.js
 import CalendarGrid from "@/components/CalendarGrid";
 import CalendarEnhancer from "@/components/CalendarEnhancer";
+import MonthPagination from "@/components/MonthPagination";
 import prisma from "@/lib/db";
 import { cookies } from "next/headers";
+import { unstable_cache } from "next/cache";
+import { redirect } from "next/navigation";
 import LangSwitcher from "@/components/LangSwitcher";
 import SnowOverlay from "@/components/SnowOverlay";
+import AdminLogoutButton from "@/components/AdminLogoutButton";
+import { fwc2026UltraCondensed } from "@/app/fonts";
 
-// HELPERI – kopiraš ih ovde:
-function prevYM(y, m) {
-  return m === 0 ? { y: y - 1, m: 11 } : { y, m: m - 1 };
-}
-
-function nextYM(y, m) {
-  return m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 };
-}
+const DEFAULT_TITLES = {
+  el: "Χριστουγεννιάτικο Ημερολόγιο",
+  en: "Christmas Calendar",
+};
 
 function getParam(sp, key) {
   if (!sp) return undefined;
@@ -51,6 +52,7 @@ function normWeeklyRows(rows = [], lang) {
         active: !!r.active,
         buttonColor: r.buttonColor || "green",
         category: r.category || "ALL",
+        scratch: !!r.scratch,
       };
     }
   }
@@ -72,19 +74,60 @@ function normalizeSpecials(rows = [], lang) {
       active: !!r.active,
       buttonColor: r.buttonColor || "green",
       category: r.category || "ALL",
+      scratch: !!r.scratch,
     };
   });
 }
 
-function getMonthLabel(year, month, lang) {
-  const locale = lang === "el" ? "el-GR" : "en-US";
-  const raw = new Date(year, month, 1).toLocaleString(locale, {
-    month: "long",
-  });
-  return raw.charAt(0).toUpperCase() + raw.slice(1);
+const getPromoData = unstable_cache(
+  async (year, month) => {
+    const [weeklyPlanRows, specialRows] = await Promise.all([
+      prisma.weeklyPlan.findMany({ where: { year, month }, orderBy: { weekday: "asc" } }),
+      prisma.specialPromotion.findMany({ where: { year, month }, orderBy: [{ day: "asc" }] }),
+    ]);
+    return { weeklyPlanRows, specialRows };
+  },
+  ["cy-promo-data"],
+  { revalidate: 300, tags: ["calendar"] }
+);
+
+async function findNearestMonthWithPromos(currentY, currentM, direction, inactiveSet = new Set()) {
+  const isNext = direction === "next";
+  const dirFilter = isNext
+    ? { OR: [{ year: { gt: currentY } }, { year: currentY, month: { gt: currentM } }] }
+    : { OR: [{ year: { lt: currentY } }, { year: currentY, month: { lt: currentM } }] };
+  const dirOrder = isNext
+    ? [{ year: "asc" }, { month: "asc" }]
+    : [{ year: "desc" }, { month: "desc" }];
+
+  const [special, plan] = await Promise.all([
+    prisma.specialPromotion.findFirst({ where: { active: true, ...dirFilter }, orderBy: dirOrder }),
+    prisma.weeklyPlan.findFirst({ where: { active: true, ...dirFilter }, orderBy: dirOrder }),
+  ]);
+
+  if (!special && !plan) return null;
+
+  let candidate;
+  if (!special) candidate = { y: plan.year, m: plan.month };
+  else if (!plan) candidate = { y: special.year, m: special.month };
+  else {
+    const sOrd = special.year * 12 + special.month;
+    const pOrd = plan.year * 12 + plan.month;
+    const closer = isNext ? (sOrd <= pOrd ? special : plan) : (sOrd >= pOrd ? special : plan);
+    candidate = { y: closer.year, m: closer.month };
+  }
+
+  if (inactiveSet.has(`${candidate.y}-${candidate.m}`)) {
+    return findNearestMonthWithPromos(candidate.y, candidate.m, direction, inactiveSet);
+  }
+
+  return candidate;
 }
 
-// shared page shell
+function pathForLang(lang) {
+  return lang === "en" ? "/en" : "/";
+}
+
 export default async function CalendarPageShell({ searchParams, defaultLang }) {
   const sp = await searchParams;
 
@@ -93,44 +136,55 @@ export default async function CalendarPageShell({ searchParams, defaultLang }) {
   const isAdmin = !!adminCookie?.value;
 
   const now = new Date();
-
   const yRaw = getParam(sp, "y");
   const mRaw = getParam(sp, "m");
-
-  const lang = defaultLang; // "el" ili "en"
+  const lang = defaultLang;
 
   const reqYear = Number.parseInt(yRaw ?? "", 10);
   const reqMonth = Number.parseInt(mRaw ?? "", 10);
+  const MIN_YEAR = 2024;
+  const MAX_YEAR = now.getFullYear() + 2;
 
-  const year = Number.isInteger(reqYear) ? reqYear : now.getFullYear();
+  const year =
+    Number.isInteger(reqYear) && reqYear >= MIN_YEAR && reqYear <= MAX_YEAR
+      ? reqYear
+      : now.getFullYear();
   const month =
     Number.isInteger(reqMonth) && reqMonth >= 0 && reqMonth <= 11
       ? reqMonth
       : now.getMonth();
 
-  // Load DB data
-  const [weeklyDefaults, weeklyPlanRows, specialRows, calendarSettings] =
-    await Promise.all([
-      prisma.weeklyPromotion.findMany({ orderBy: { weekday: "asc" } }),
-      prisma.weeklyPlan.findMany({
-        where: { year, month },
-        orderBy: { weekday: "asc" },
-      }),
-      prisma.specialPromotion.findMany({
-        where: { year, month },
-        orderBy: [{ day: "asc" }],
-      }),
-      prisma.calendarSettings.findFirst(),
-    ]);
+  const calendarSettings = await prisma.calendarSettings.findFirst();
+  const monthBgs = calendarSettings?.monthBackgrounds || {};
+  const inactiveSet = new Set(
+    Object.entries(monthBgs)
+      .filter(([, v]) => v?.inactive)
+      .map(([k]) => k)
+  );
 
-  const defaults = normWeeklyRows(weeklyDefaults, lang);
+  if (monthBgs[`${year}-${month}`]?.inactive && !isAdmin) {
+    const nearest =
+      await findNearestMonthWithPromos(year, month, "next", inactiveSet) ||
+      await findNearestMonthWithPromos(year, month, "prev", inactiveSet);
+    if (nearest) redirect(`${pathForLang(lang)}?y=${nearest.y}&m=${nearest.m}`);
+  }
+
+  const { weeklyPlanRows, specialRows } =
+    isAdmin
+      ? await (async () => {
+          const [weeklyPlanRows, specialRows] = await Promise.all([
+            prisma.weeklyPlan.findMany({ where: { year, month }, orderBy: { weekday: "asc" } }),
+            prisma.specialPromotion.findMany({ where: { year, month }, orderBy: [{ day: "asc" }] }),
+          ]);
+          return { weeklyPlanRows, specialRows };
+        })()
+      : await getPromoData(year, month);
+
   const planned = normWeeklyRows(weeklyPlanRows, lang);
-
-  const weeklyRaw = Array.from(
+  const weekly = Array.from(
     { length: 7 },
     (_, i) =>
-      planned[i] ??
-      defaults[i] ?? {
+      planned[i] ?? {
         title: "",
         icon: "",
         richHtml: null,
@@ -139,146 +193,166 @@ export default async function CalendarPageShell({ searchParams, defaultLang }) {
         active: false,
         buttonColor: "green",
         category: "ALL",
+        scratch: false,
       }
   );
-  const weekly = weeklyRaw;
-
   const specials = normalizeSpecials(specialRows, lang);
 
-  const bgImageUrl = calendarSettings?.bgImageUrl || "/img/bg-calendar.png";
+  const monthBg = monthBgs[`${year}-${month}`] || {};
+  const bgImageUrl = monthBg.desktop || calendarSettings?.bgImageUrl || "/img/bg-calendar.png";
+  const bgImageUrlMobile = monthBg.mobile || calendarSettings?.bgImageUrlMobile || bgImageUrl;
+  const logoUrl = calendarSettings?.logoUrl || "/img/logo.svg";
+  const pos = monthBg.position || calendarSettings?.calendarPosition || "left";
+  const theme = monthBg.theme || calendarSettings?.theme || "default";
+  const isMonthInactive = !!monthBg.inactive;
 
-  const p = prevYM(year, month);
-  const n = nextYM(year, month);
-  const monthLabel = getMonthLabel(year, month, lang);
+  const mainJustify =
+    pos === "center" ? "md:justify-center" :
+    pos === "right"  ? "md:justify-end" :
+                       "md:justify-start";
+  const innerMargin =
+    pos === "center" ? "mx-auto" :
+    pos === "right"  ? "mx-auto md:mx-0 md:ml-auto" :
+                       "mx-auto md:mx-0 md:mr-auto";
+  const headingAlign =
+    pos === "center" ? "md:text-center" :
+    pos === "right"  ? "md:text-right" :
+                       "md:text-left";
+
+  const globalTitles = calendarSettings?.calendarTitle || {};
+  const calendarTitle =
+    (lang === "en" ? monthBg.titleEn : (monthBg.titleEl || monthBg.titleSr)) ||
+    globalTitles[lang] ||
+    DEFAULT_TITLES[lang] ||
+    DEFAULT_TITLES.el;
+
+  const [prevMonth, nextMonth] = await Promise.all([
+    findNearestMonthWithPromos(year, month, "prev", inactiveSet),
+    findNearestMonthWithPromos(year, month, "next", inactiveSet),
+  ]);
+  const basePath = pathForLang(lang);
+  const isFootball = theme === "football";
 
   return (
     <>
-      {/* TOP HEADER BAR */}
-      <header className="w-full bg-[linear-gradient(90deg,#A6080E_0%,#D11101_100%)] px-4 md:px-8 py-2 flex items-center justify-between">
-        <a
-          href="https://meridianbet.com.cy"
-          target="_blank"
-          aria-label="Meridianbet main site"
+      <div className="min-h-[100dvh] flex flex-col overflow-hidden">
+        <header className="absolute inset-x-0 top-0 z-20 flex items-center px-4 py-6 md:px-16 md:py-7">
+          <div className="flex-1" />
+          <a
+            href="https://meridianbet.com.cy"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Meridianbet main site"
+          >
+            <img src={logoUrl} alt="Meridianbet" className="h-8 md:h-10 w-auto" />
+          </a>
+          <div className="flex-1 flex items-center justify-end gap-3">
+            <LangSwitcher year={year} month={month} lang={lang} allowedLangs={["el", "en"]} />
+          </div>
+        </header>
+
+        <main
+          className={`relative z-0 w-full flex-1 bg-no-repeat bg-cover bg-center calendar-bg overflow-hidden md:overflow-auto flex justify-center ${mainJustify}`}
+          style={{ backgroundImage: `url("${bgImageUrl}")` }}
         >
-          <img
-            src="./img/logo.svg"
-            alt="Meridianbet"
-            className="h-6 md:h-7 w-auto"
+          <div
+            className="absolute inset-0 bg-no-repeat bg-cover bg-center md:hidden"
+            style={{ backgroundImage: `url("${bgImageUrlMobile}")` }}
+            aria-hidden="true"
           />
-        </a>
+          {!isFootball && <SnowOverlay />}
 
-        <div className="flex items-center gap-2">
-          <LangSwitcher
-            year={year}
-            month={month}
-            lang={lang}
-            allowedLangs={["el", "en"]}
-          />
-        </div>
-      </header>
+          <div
+            className={`relative z-10 w-full ${
+              isFootball
+                ? "max-w-[1200px] px-3 sm:px-5 md:px-8 lg:px-10 pt-20 md:pt-24 pb-4 md:pb-8"
+                : "max-w-6xl px-4 sm:px-6 md:px-10 lg:px-16 pt-20 md:pt-24 pb-4 md:pb-10"
+            } ${innerMargin}`}
+          >
+            <h1
+              className={`${headingAlign} text-center font-extrabold text-white ${
+                isFootball
+                  ? `${fwc2026UltraCondensed.className} text-5xl md:text-7xl leading-none`
+                  : "text-3xl md:text-5xl tracking-tight"
+              }`}
+            >
+              {calendarTitle}
+            </h1>
 
-      {/* MAIN CONTENT */}
-      <main
-        className="
-          w-full
-          bg-no-repeat bg-cover bg-center
-          calendar-bg
-          min-h-[100dvh]
-          overflow-hidden
-          md:overflow-auto
-          flex
-          justify-center md:justify-start
-        "
-        style={{ backgroundImage: `url("${bgImageUrl}")` }}
-      >
-        <SnowOverlay />
-        <div
-          className="
-            w-full
-            max-w-6xl
-            px-4 sm:px-6 md:px-10 lg:px-16
-            pt-4 pb-4
-            md:pt-6 md:pb-10
-            mx-auto md:mx-0 md:mr-auto
-          "
-        >
-          <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight text-white md:text-left text-center">
-            {lang === "el"
-              ? "Χριστουγεννιάτικο Ημερολόγιο"
-              : "Christmas Calendar"}
-          </h1>
+            {isAdmin && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 rounded bg-amber-500/20 text-amber-200 px-3 py-1 text-sm">
+                  <span>Admin preview</span>
+                  <a
+                    href="/admin"
+                    className="underline hover:text-white transition-colors"
+                    title="Go to dashboard"
+                  >
+                    Dashboard
+                  </a>
+                  <AdminLogoutButton />
+                </div>
+                {isMonthInactive && (
+                  <div className="inline-flex items-center gap-1.5 rounded bg-red-700/40 text-red-200 border border-red-500/40 px-3 py-1 text-sm">
+                    <span>⚠ Month deactivated — not visible to users</span>
+                    <a
+                      href="/admin/calendar-style/monthly"
+                      className="underline hover:text-white transition-colors"
+                    >
+                      Edit
+                    </a>
+                  </div>
+                )}
+              </div>
+            )}
 
-          {isAdmin && (
-            <div className="mt-2 inline-block rounded bg-amber-500/20 text-amber-200 px-3 py-1 text-sm">
-              Admin preview
+            {!isFootball && (
+              <div className="mt-6 flex items-center justify-center md:hidden">
+                <MonthPagination
+                  year={year}
+                  month={month}
+                  prevMonth={prevMonth}
+                  nextMonth={nextMonth}
+                  lang={lang}
+                  basePath={basePath}
+                  className="text-sm"
+                />
+              </div>
+            )}
+
+            <div className={isFootball ? "mt-2 md:mt-4" : "mt-6"}>
+              <CalendarGrid
+                year={year}
+                month={month}
+                weekly={weekly}
+                specials={specials}
+                adminPreview={isAdmin}
+                lang={lang}
+                theme={theme}
+                prevMonth={prevMonth}
+                nextMonth={nextMonth}
+                basePath={basePath}
+              />
             </div>
-          )}
 
-          {/* MOBILE PAGINATION */}
-          <div className="mt-6 flex items-center justify-center md:hidden">
-            <div className="inline-flex items-center gap-4 rounded-full bg-black/40 px-4 py-2 text-white text-sm">
-              <a
-                href={`/?y=${p.y}&m=${p.m}`}
-                className="p-1 hover:opacity-80"
-                aria-label="Previous month"
-              >
-                ‹
-              </a>
+            <CalendarEnhancer adminPreview={isAdmin} lang={lang} />
 
-              <span className="min-w-[140px] text-center font-semibold">
-                {monthLabel} <span className="ml-1 opacity-80">{year}</span>
-              </span>
-
-              <a
-                href={`/?y=${n.y}&m=${n.m}`}
-                className="p-1 hover:opacity-80"
-                aria-label="Next month"
-              >
-                ›
-              </a>
-            </div>
+            {!isFootball && (
+              <div className="mt-6 md:flex items-center justify-center hidden">
+                <MonthPagination
+                  year={year}
+                  month={month}
+                  prevMonth={prevMonth}
+                  nextMonth={nextMonth}
+                  lang={lang}
+                  basePath={basePath}
+                  className="text-sm md:text-base"
+                />
+              </div>
+            )}
           </div>
-
-          {/* Calendar */}
-          <div className="mt-6">
-            <CalendarGrid
-              year={year}
-              month={month}
-              weekly={weekly}
-              specials={specials}
-              adminPreview={isAdmin}
-              lang={lang}
-            />
-          </div>
-
-          <CalendarEnhancer adminPreview={isAdmin} lang={lang} />
-
-          {/* DESKTOP PAGINATION */}
-          <div className="mt-6 md:flex items-center justify-center hidden ">
-            <div className="inline-flex items-center gap-4 rounded-full bg-black/40 px-4 py-2 text-white text-sm md:text-base">
-              <a
-                href={`/?y=${p.y}&m=${p.m}`}
-                className="p-1 hover:opacity-80"
-                aria-label="Previous month"
-              >
-                ‹
-              </a>
-
-              <span className="min-w-[140px] text-center font-semibold">
-                {monthLabel} <span className="ml-1 opacity-80">{year}</span>
-              </span>
-
-              <a
-                href={`/?y=${n.y}&m=${n.m}`}
-                className="p-1 hover:opacity-80"
-                aria-label="Next month"
-              >
-                ›
-              </a>
-            </div>
-          </div>
-        </div>
-      </main>
+        </main>
+      </div>
     </>
   );
 }

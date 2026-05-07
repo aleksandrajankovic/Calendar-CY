@@ -39,7 +39,7 @@ export function buildCalendarData({
   weekly = [],
   specials = [],
   adminPreview = false,
-  lang = "pt",
+  lang = "el",
   today = new Date(),
 }) {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -81,6 +81,7 @@ export function buildCalendarData({
     const isLocked = adminPreview ? false : (!promo || isFutureForUx);
 
     const category = promo?.category || "ALL";
+    const scratch = !!promo?.scratch;
 
     // cell za grid (desktop)
     cells.push({
@@ -93,6 +94,7 @@ export function buildCalendarData({
       isLocked,
       icon,
       category,
+      isSpecial: type === "special",
     });
 
     // payload za JS (modal + mobile)
@@ -100,7 +102,7 @@ export function buildCalendarData({
     const richHtml = promo?.richHtml || null;
     const link = promo?.link || "#";
     const button =
-      promo?.button || (lang === "pt" ? "Saiba mais" : "Learn more");
+      promo?.button || (lang === "el" ? "Μάθε περισσότερα" : "Learn more");
     const buttonColor = promo?.buttonColor || "green";
 
     daysPayload.push({
@@ -115,8 +117,8 @@ export function buildCalendarData({
       button,
       buttonColor,
       category,
+      scratch,
 
-   
       hasPromo: Boolean(promo),
       isToday,
       isFutureForUx,
@@ -131,7 +133,8 @@ export function buildCalendarData({
             button,
             buttonColor,
             category,
-            icon, 
+            icon,
+            scratch,
           }
         : null,
     });

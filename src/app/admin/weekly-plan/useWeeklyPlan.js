@@ -35,11 +35,12 @@ export function useWeeklyPlan(year, month) {
         richHtml: payload.richHtml ?? "",
 
         active: !!payload.active,
+        scratch: !!payload.scratch,
         icon: payload.icon ?? "",
         buttonColor: payload.buttonColor ?? "green",
 
         translations: payload.translations || null,
-        defaultLang: payload.defaultLang || "pt",
+        defaultLang: payload.defaultLang || "el",
         category: payload.category || "ALL",
       }),
     });

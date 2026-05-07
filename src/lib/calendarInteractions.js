@@ -1,18 +1,24 @@
-// lib/calendarInteractions.js
+// src/lib/calendarInteractions.js
+import { renderScratchModal } from "./scratch/renderScratchModal";
+import { initScratch } from "./scratch/initScratch";
+
 
 // -----------------------------
-// RENDER MODALA
+// NORMAL MODAL (bez scratch-a)
 // -----------------------------
-function renderModalHTML(entry, lang = "el") {
+function noPromoText(lang) {
+  return lang === "el"
+    ? "<p>Δεν υπάρχουν προσφορές για αυτήν την ημέρα.</p>"
+    : "<p>No promotions for this day.</p>";
+}
+
+function renderNormalModal(entry, lang = "el") {
   if (!entry) {
-    return lang === "el"
-      ? "<p>Δεν υπάρχουν προσφορές για αυτήν την ημέρα.</p>"
-      : "<p>No promotions for this day.</p>";
+    return noPromoText(lang);
   }
 
-  const { promo, day, type } = entry;
+  const { promo, type } = entry;
 
-  // koristimo top-level vrednosti, pa ako nema, padamo na promo.*
   const title = entry.title || (promo && promo.title) || "";
   const button = entry.button || (promo && promo.button) || "";
   const buttonColor =
@@ -20,43 +26,39 @@ function renderModalHTML(entry, lang = "el") {
   const link = entry.link || (promo && promo.link) || "";
   const richHtml = entry.richHtml || (promo && promo.richHtml) || "";
 
-  // ako baš nemamo nikakav sadržaj
   if (!promo && !richHtml) {
-    return lang === "el"
-      ? "<p>Δεν υπάρχουν προσφορές για αυτήν την ημέρα.</p>"
-      : "<p>No promotions for this day.</p>";
+    return noPromoText(lang);
   }
 
-  // --- izvlačenje prve <img> iz richHtml ---
   let imageHtml = null;
   let contentHtml = richHtml;
 
   if (contentHtml) {
     const imgMatch = contentHtml.match(/<img[^>]*>/i);
     if (imgMatch) {
-      imageHtml = imgMatch[0];
+      // Strip inline dimensions so CSS fully controls sizing
+      imageHtml = imgMatch[0]
+        .replace(/\s+width="[^"]*"/gi, "")
+        .replace(/\s+height="[^"]*"/gi, "")
+        .replace(/\s+style="[^"]*"/gi, "");
       contentHtml = contentHtml.replace(imgMatch[0], "");
     }
   }
 
-  // --- kategorija (žuti label) ---
   let categoryLabel;
   if (type === "special") {
-    categoryLabel = lang === "el" ? "Ειδική προσφορά" : "Special promotion";
+    categoryLabel =
+      lang === "el" ? "Ειδική προσφορά" : "Special promotion";
   } else {
     categoryLabel = lang === "el" ? "Εβδομαδιαία προσφορά" : "Weekly promotion";
   }
 
-  // --- button ---
   const openUrl = link && String(link);
   const canOpen = openUrl && openUrl !== "#";
-
   const isYellow = buttonColor === "yellow";
-
   const defaultButtonLabel =
     button || (lang === "el" ? "Εγγραφή" : "Register");
 
-  // --- HTML struktura: slika → title → opis → dugme ---
   return `
     <div class="flex flex-col w-full max-w-[420px] mx-auto">
       ${
@@ -71,9 +73,10 @@ function renderModalHTML(entry, lang = "el") {
       <h2 class="font-bold text-[24px] md:text-[28px] leading-tight mb-2 text-center text-white">
         ${title}
       </h2>
-  <div class="text-[11px] uppercase tracking-[0.12em] text-[#FACC01] mb-3 text-center">
+      <div class="text-[11px] uppercase tracking-[0.12em] text-[#FACC01] mb-3 text-center">
         ${categoryLabel}
       </div>
+
       ${
         contentHtml
           ? `
@@ -96,7 +99,6 @@ function renderModalHTML(entry, lang = "el") {
             href="${openUrl}"
             target="_blank"
             rel="noreferrer"
-            data-promo-cta="1"
             class="
               w-4/5 max-w-[360px]
               inline-flex items-center justify-center
@@ -122,6 +124,49 @@ function renderModalHTML(entry, lang = "el") {
 }
 
 // -----------------------------
+// MAIN RENDER
+// -----------------------------
+function renderModalHTML(entry, lang = "el", theme = "default") {
+  if (!entry) {
+    return noPromoText(lang);
+  }
+
+  const { promo, type } = entry;
+
+  const title = entry.title || (promo && promo.title) || "";
+  const button = entry.button || (promo && promo.button) || "";
+  const buttonColor =
+    entry.buttonColor || (promo && promo.buttonColor) || "green";
+  const link = entry.link || (promo && promo.link) || "";
+  const richHtml = entry.richHtml || (promo && promo.richHtml) || "";
+  const defaultButtonLabel =
+    button || (lang === "el" ? "Εγγραφή" : "Register");
+
+  const isScratch = !!(entry?.scratch || promo?.scratch);
+
+  if (isScratch) {
+    const shareKey =
+      entry?.shareUrl ||
+      `${entry?.year}-${entry?.month}-${entry?.day}-${type || "promo"}`;
+
+    return renderScratchModal({
+      title,
+      richHtml,
+      link,
+      button: defaultButtonLabel,
+      buttonColor,
+      type,
+      lang,
+      shareKey,
+      threshold: 0.7,
+      theme,
+    });
+  }
+
+  return renderNormalModal(entry, lang);
+}
+
+// -----------------------------
 // INIT FUNKCIJA
 // -----------------------------
 export function initCalendarInteractions(rootSelector = "#calendar-root") {
@@ -133,7 +178,8 @@ export function initCalendarInteractions(rootSelector = "#calendar-root") {
 
   const payload = JSON.parse(dataEl.textContent || "{}");
   const days = Array.isArray(payload.days) ? payload.days : [];
-  const lang = payload.lang || "pt";
+  const lang = payload.lang || "el";
+  const theme = payload.theme || "default";
 
   const modal = root.querySelector("#promo-modal");
   const content = root.querySelector("#promo-content");
@@ -148,11 +194,9 @@ export function initCalendarInteractions(rootSelector = "#calendar-root") {
   function animateOpen() {
     if (!dialog) return;
 
-    // reset na zatvoreno stanje
     dialog.classList.remove("opacity-100", "translate-y-0", "scale-100");
     dialog.classList.add("opacity-0", "translate-y-4", "scale-95");
 
-    // sledeći frame → otvoreno stanje
     requestAnimationFrame(() => {
       dialog.classList.remove("opacity-0", "translate-y-4", "scale-95");
       dialog.classList.add("opacity-100", "translate-y-0", "scale-100");
@@ -170,32 +214,11 @@ export function initCalendarInteractions(rootSelector = "#calendar-root") {
 
     setTimeout(() => {
       cb?.();
-    }, 200);
+    }, 200); // match duration-200
   }
 
   function openModal(entry) {
-    content.innerHTML = renderModalHTML(entry, lang);
-
-    // --- TRACKING: klik na CTA dugme u popupu ---
-    const cta = content.querySelector("[data-promo-cta]");
-    if (cta) {
-      cta.addEventListener(
-        "click",
-        () => {
-          if (typeof window !== "undefined") {
-            window.dataLayer = window.dataLayer || [];
-            window.dataLayer.push({
-              event: "calendar_popup_cta_click",
-              lang,
-              day: entry?.day || null,
-              type: entry?.type || null,
-            });
-          }
-        },
-        { once: true }
-      );
-    }
-    // --- KRAJ TRACKING DELA ---
+    content.innerHTML = renderModalHTML(entry, lang, theme);
 
     modal.classList.remove("hidden");
     document.body.style.overflow = "hidden";
@@ -208,6 +231,13 @@ export function initCalendarInteractions(rootSelector = "#calendar-root") {
     }
 
     animateOpen();
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const canvas = document.getElementById("scratch-canvas");
+        if (canvas) initScratch();
+      });
+    });
   }
 
   function closeModal({ fromPopstate = false } = {}) {
@@ -216,6 +246,7 @@ export function initCalendarInteractions(rootSelector = "#calendar-root") {
 
     animateClose(() => {
       modal.classList.add("hidden");
+      content.innerHTML = "";
 
       if (!fromPopstate && previousUrl) {
         history.replaceState(null, "", previousUrl);
@@ -223,7 +254,7 @@ export function initCalendarInteractions(rootSelector = "#calendar-root") {
     });
   }
 
-  // Klik na dan - otvori modal
+  // Klik na dan – otvori modal (samo jedan tip)
   root.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-day-button]");
     if (!btn) return;
@@ -231,12 +262,13 @@ export function initCalendarInteractions(rootSelector = "#calendar-root") {
     const day = Number(btn.getAttribute("data-day"));
     const entry = days.find((d) => d.day === day);
 
+    // ako nema entry-ja (budući dan bez promo) → ništa se ne dešava
     if (!entry) return;
 
     openModal(entry);
   });
 
-  // Zatvaranje – X dugme
+  // X dugme
   closeBtn?.addEventListener("click", (e) => {
     e.preventDefault();
     closeModal();
@@ -256,7 +288,7 @@ export function initCalendarInteractions(rootSelector = "#calendar-root") {
     }
   });
 
-  // Back/forward u browseru
+  // back/forward
   window.addEventListener("popstate", () => {
     if (isOpen) {
       closeModal({ fromPopstate: true });

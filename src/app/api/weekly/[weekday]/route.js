@@ -1,24 +1,24 @@
 // app/api/weekly/[weekday]/route.js
 export const runtime = "nodejs";
 import prisma from "@/lib/db";
+import { getAdminFromRequest } from "@/lib/auth";
+import { sanitizeRichHtml } from "@/lib/sanitize";
+import { sanitizeLink } from "@/lib/validate";
 
-const DEFAULT_LANG = "pt"; // ili šta ti već treba
+const DEFAULT_LANG = "el"; // ili šta ti već treba
 
-// helper: pročitaj ID admina iz cookie-ja
-function getAdminIdFromCookie(req) {
-  const cookieHeader = req.headers.get("cookie") || "";
-  const match = cookieHeader.match(/admin_auth=(\d+)/);
-  if (!match) return null;
-  return Number(match[1]);
-}
-
-// helper: dozvoli BILO KOG admina
-function requireAnyAdmin(req) {
-  const adminId = getAdminIdFromCookie(req);
-  if (!adminId) {
-    return { ok: false, status: 401 };
-  }
-  return { ok: true, adminId };
+function sanitizeTranslations(translations) {
+  if (!translations || typeof translations !== "object" || Array.isArray(translations)) return {};
+  return Object.fromEntries(
+    Object.entries(translations).map(([lang, value]) => [
+      lang,
+      {
+        ...(value && typeof value === "object" ? value : {}),
+        richHtml: sanitizeRichHtml(value?.richHtml ?? null),
+        link: sanitizeLink(value?.link ?? ""),
+      },
+    ])
+  );
 }
 
 function parseWeekdayParam(params) {
@@ -28,8 +28,8 @@ function parseWeekdayParam(params) {
 
 // PUT /api/weekly/:weekday  (upsert)
 export async function PUT(req, context) {
-  const { ok, status } = requireAnyAdmin(req);
-  if (!ok) return new Response("unauthorized", { status });
+  const session = await getAdminFromRequest(req);
+  if (!session) return new Response("unauthorized", { status: 401 });
 
   const params = await context.params;
   const weekday = parseWeekdayParam(params);
@@ -53,7 +53,7 @@ export async function PUT(req, context) {
     category,
   } = body;
 
-  const translations = rawTranslations || {};
+  const translations = sanitizeTranslations(rawTranslations || {});
   const mainLang = defaultLang || DEFAULT_LANG;
   const mainT = translations[mainLang] || {};
 
@@ -63,8 +63,8 @@ export async function PUT(req, context) {
     title: mainT.title ?? title ?? "",
     button: mainT.button ?? button ?? "",
     rich: mainT.rich ?? rich ?? null,
-    richHtml: mainT.richHtml ?? richHtml ?? null,
-    link: mainT.link ?? link ?? "",
+    richHtml: sanitizeRichHtml(mainT.richHtml ?? richHtml ?? null),
+    link: sanitizeLink(mainT.link ?? link ?? ""),
 
     icon: icon ?? "",
     active: Boolean(active ?? true),
@@ -85,8 +85,8 @@ export async function PUT(req, context) {
 
 // PATCH /api/weekly/:weekday  { active: boolean }
 export async function PATCH(req, context) {
-  const { ok, status } = requireAnyAdmin(req);
-  if (!ok) return new Response("unauthorized", { status });
+  const session = await getAdminFromRequest(req);
+  if (!session) return new Response("unauthorized", { status: 401 });
 
   const params = await context.params;
   const weekday = parseWeekdayParam(params);
@@ -108,8 +108,8 @@ export async function PATCH(req, context) {
 
 // DELETE /api/weekly/:weekday
 export async function DELETE(req, context) {
-  const { ok, status } = requireAnyAdmin(req);
-  if (!ok) return new Response("unauthorized", { status });
+  const session = await getAdminFromRequest(req);
+  if (!session) return new Response("unauthorized", { status: 401 });
 
   const params = await context.params;
   const weekday = parseWeekdayParam(params);

@@ -13,9 +13,16 @@ enum PromoCategory {
   ALL
 }
 model CalendarSettings {
-  id         Int      @id
-  bgImageUrl String? 
-  updatedAt  DateTime @updatedAt
+  id               Int      @id
+  bgImageUrl       String?
+  bgImageUrlMobile String?
+  monthBackgrounds Json?
+  calendarPosition String?
+  calendarTitle    Json?
+  logoUrl          String?
+  theme            String?
+  seoMeta          Json?
+  updatedAt        DateTime @updatedAt
 }
 model WeeklyPromotion {
   id           Int      @id @default(autoincrement())
@@ -47,6 +54,7 @@ model SpecialPromotion {
   buttonColor  String   @default("green")
   rich         Json?
   richHtml     String?
+  scratch      Boolean  @default(false)
 
   translations Json?
   category     PromoCategory @default(ALL)
@@ -65,6 +73,7 @@ model WeeklyPlan {
   rich        Json?
   richHtml    String?
   buttonColor String   @default("green")
+  scratch     Boolean  @default(false)
 
   translations Json?
 category     PromoCategory @default(ALL)

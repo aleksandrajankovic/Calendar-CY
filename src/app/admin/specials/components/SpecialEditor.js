@@ -39,7 +39,7 @@ export default function SpecialEditor({ initial, onCancel, onSaved }) {
     const d = initial?.day ?? now.getDate();
 
     const baseTranslations = initial?.translations || {};
-    const mainLang = LANGS[0].code; // "pt"
+    const mainLang = LANGS[0].code; // "el"
 
     if (!baseTranslations[mainLang]) {
       baseTranslations[mainLang] = {
@@ -60,6 +60,7 @@ export default function SpecialEditor({ initial, onCancel, onSaved }) {
 
       icon: initial?.icon ?? "",
       active: initial?.active ?? true,
+      scratch: !!initial?.scratch,
       buttonColor: initial?.buttonColor ?? "green",
 
       translations: baseTranslations,
@@ -143,6 +144,7 @@ export default function SpecialEditor({ initial, onCancel, onSaved }) {
         link: mainLink,
 
         active: !!form.active,
+        scratch: !!form.scratch,
         buttonColor: form.buttonColor || "green",
 
         translations,
@@ -277,6 +279,15 @@ export default function SpecialEditor({ initial, onCancel, onSaved }) {
             </button>
           </label>
         </div>
+
+        <label className="flex items-center gap-2 text-sm text-neutral-800">
+          <input
+            type="checkbox"
+            checked={!!form.scratch}
+            onChange={(e) => set("scratch", e.target.checked)}
+          />
+          Enable scratch card
+        </label>
 
         {/* Title + Date */}
         <div className="grid md:grid-cols-2 gap-4 text-neutral-800">
