@@ -37,9 +37,9 @@ export function renderScratchModal({
   const isYellow = buttonColor === "yellow";
   const canOpen = link && link !== "#";
 
-  const hintText = lang === "el" ? "ΕΤΟΙΜΟΣ ΓΙΑ ΕΚΠΛΗΞΗ;" : "Ready for a surprise?";
+  const hintText = lang === "el" ? "Η ΣΗΜΕΡΙΝΗ ΠΡΟΣΦΟΡΑ ΣΕ ΠΕΡΙΜΕΝΕΙ!" : "Ready for a surprise?";
   const hintText1 =
-    lang === "el" ? "Ξύσε και αποκάλυψε τη σημερινή προσφορά" : "Scratch to reveal today's offer";
+    lang === "el" ? "Ξύσε και δες τη σημερινή προσφορά." : "Scratch to reveal today's offer";
 
   const safeKey = String(shareKey || "default");
 
