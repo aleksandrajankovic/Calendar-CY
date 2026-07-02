@@ -337,19 +337,17 @@ export default async function CalendarPageShell({ searchParams, defaultLang }) {
 
             <CalendarEnhancer adminPreview={isAdmin} lang={lang} />
 
-            {!isFootball && (
-              <div className="mt-6 md:flex items-center justify-center hidden">
-                <MonthPagination
-                  year={year}
-                  month={month}
-                  prevMonth={prevMonth}
-                  nextMonth={nextMonth}
-                  lang={lang}
-                  basePath={basePath}
-                  className="text-sm md:text-base"
-                />
-              </div>
-            )}
+            <div className="mt-6 md:flex items-center justify-center hidden">
+              <MonthPagination
+                year={year}
+                month={month}
+                prevMonth={prevMonth}
+                nextMonth={nextMonth}
+                lang={lang}
+                basePath={basePath}
+                className="text-sm md:text-base"
+              />
+            </div>
           </div>
         </main>
       </div>

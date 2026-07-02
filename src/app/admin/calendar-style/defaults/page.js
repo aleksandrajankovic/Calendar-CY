@@ -201,7 +201,7 @@ export default function DefaultSettingsPage() {
                 {[
                   { value: "default", label: "Default (vertical)" },
                   { value: "default-horizontal", label: "Default (horizontal)" },
-                  { value: "football", label: "⚽ Football", disabled: true },
+                  { value: "football", label: "⚽ Football" },
                 ].map((opt) => (
                   <button
                     key={opt.value}
