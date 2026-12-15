@@ -60,7 +60,7 @@ export default function LangSwitcher({ year, month, lang, allowedLangs }) {
   }, []);
 
   return (
-    <div ref={wrapperRef} className="block relative z-30">
+    <div ref={wrapperRef} className="lang-switcher block relative z-30">
       {/* GORNJE DUGME – aktivna zastavica */}
       <button
         type="button"

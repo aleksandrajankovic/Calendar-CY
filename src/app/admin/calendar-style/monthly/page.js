@@ -82,7 +82,7 @@ export default function MonthlySettingsPage() {
   const configuredKeys = useMemo(
     () => Object.keys(monthBackgrounds).filter((k) => {
       const v = monthBackgrounds[k];
-      return v?.desktop || v?.mobile || v?.position || v?.titleEl || v?.titleEn || v?.inactive || v?.theme;
+      return v?.desktop || v?.mobile || v?.position || v?.titleEl || v?.titleEn || v?.inactive || v?.hideLogo || v?.theme;
     }),
     [monthBackgrounds]
   );
@@ -156,6 +156,36 @@ export default function MonthlySettingsPage() {
                       className={[
                         "pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform transition duration-200",
                         currentBg.inactive ? "translate-x-5" : "translate-x-0",
+                      ].join(" ")}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* ── HIDE LOGO ── */}
+              <div className="pt-3 border-t border-neutral-100">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-neutral-800">Hide Meridianbet logo</p>
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      The logo at the top of the calendar is not shown this month (e.g. when the background already has it).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setField("hideLogo", currentBg.hideLogo ? null : true)}
+                    className={[
+                      "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200",
+                      currentBg.hideLogo ? "bg-neutral-900" : "bg-neutral-300",
+                    ].join(" ")}
+                    role="switch"
+                    aria-checked={!!currentBg.hideLogo}
+                    aria-label="Hide Meridianbet logo"
+                  >
+                    <span
+                      className={[
+                        "pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform transition duration-200",
+                        currentBg.hideLogo ? "translate-x-5" : "translate-x-0",
                       ].join(" ")}
                     />
                   </button>
@@ -433,6 +463,7 @@ export default function MonthlySettingsPage() {
                       const bg = monthBackgrounds[k];
                       const tags = [
                         bg.inactive && "⚠ deactivated",
+                        bg.hideLogo && "no logo",
                         bg.theme === "football" && "⚽ football",
                         bg.theme === "default-horizontal" && "↔ horizontal",
                         (bg.titleEl || bg.titleEn) && "title",

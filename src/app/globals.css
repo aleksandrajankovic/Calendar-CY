@@ -363,3 +363,8 @@ button {
     transform: translate3d(var(--drift, 0px), 110vh, 0);
   }
 }
+
+/* Language switcher se ne prikazuje kad je kalendar ugrađen kroz iframe */
+html.in-iframe .lang-switcher {
+  display: none;
+}

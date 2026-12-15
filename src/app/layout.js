@@ -45,9 +45,12 @@ export const metadata = {
       "Μείνε ενημερωμένος για τις καθημερινές προσφορές, ανακάλυψε νέες προωθήσεις και απόλαυσε αποκλειστικές ανταμοιβές με το Προωθητικό Ημερολόγιο της Meridianbet.",
     images: ["https://cloud.merbet.com/Preview-image/ccalendar-universal.png"],
   },
+  // Kalendar se prikazuje kroz iframe na meridianbet.com.cy — sam domen se ne indeksira,
+  // ali sadržaj sme da se indeksira kao deo stranice koja ga ugrađuje.
   robots: {
-    index: true,
+    index: false,
     follow: true,
+    googleBot: { index: false, follow: true, indexifembedded: true },
   },
   icons: {
     icon: "/src/app/favicon.ico",
@@ -58,11 +61,17 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
-        
+    <html lang="el">
       <body
         className={`${roboto.variable} ${robotoCondensed.variable} min-h-screen`}
       >
+        {/* U iframe-u (meridianbet.com.cy) jezik bira njihov sajt – sakrij naš switcher pre prvog crtanja */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{if(window.self!==window.top)document.documentElement.classList.add("in-iframe")}catch(e){document.documentElement.classList.add("in-iframe")}',
+          }}
+        />
         {children}
         <Toaster
           position="top-right"

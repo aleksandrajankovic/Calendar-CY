@@ -90,13 +90,14 @@ export async function PUT(req) {
           const titleEl    = (val.titleEl || val.titleSr || "").trim() || null;
           const titleEn    = (val.titleEn || "").trim() || null;
           const inactive   = val.inactive === true ? true : null;
+          const hideLogo   = val.hideLogo === true ? true : null;
           const theme      = VALID_THEMES.includes(val.theme) ? val.theme : null;
           const seoTitleEl = (val.seoTitleEl || "").trim() || null;
           const seoDescEl  = (val.seoDescEl  || "").trim() || null;
           const seoTitleEn = (val.seoTitleEn || "").trim() || null;
           const seoDescEn  = (val.seoDescEn  || "").trim() || null;
-          if (desktop || mobile || position || titleEl || titleEn || inactive || theme || seoTitleEl || seoDescEl || seoTitleEn || seoDescEn)
-            out[key] = { desktop, mobile, position, titleEl, titleEn, inactive, theme, seoTitleEl, seoDescEl, seoTitleEn, seoDescEn };
+          if (desktop || mobile || position || titleEl || titleEn || inactive || hideLogo || theme || seoTitleEl || seoDescEl || seoTitleEn || seoDescEn)
+            out[key] = { desktop, mobile, position, titleEl, titleEn, inactive, hideLogo, theme, seoTitleEl, seoDescEl, seoTitleEn, seoDescEn };
         }
       }
       cleaned = Object.keys(out).length ? out : null;

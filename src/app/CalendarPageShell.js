@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import LangSwitcher from "@/components/LangSwitcher";
 import SnowOverlay from "@/components/SnowOverlay";
 import AdminLogoutButton from "@/components/AdminLogoutButton";
+import FitToVisible from "@/components/FitToVisible";
 import { fwc2026UltraCondensed } from "@/app/fonts";
 
 const DEFAULT_TITLES = {
@@ -202,6 +203,8 @@ export default async function CalendarPageShell({ searchParams, defaultLang }) {
   const bgImageUrl = monthBg.desktop || calendarSettings?.bgImageUrl || "/img/bg-calendar.png";
   const bgImageUrlMobile = monthBg.mobile || calendarSettings?.bgImageUrlMobile || bgImageUrl;
   const logoUrl = calendarSettings?.logoUrl || "/img/logo.svg";
+  // BO → Settings by Month → "Hide Meridianbet logo"
+  const showLogo = !monthBg.hideLogo;
   const pos = monthBg.position || calendarSettings?.calendarPosition || "left";
   const theme = monthBg.theme || calendarSettings?.theme || "default";
   const isMonthInactive = !!monthBg.inactive;
@@ -238,14 +241,16 @@ export default async function CalendarPageShell({ searchParams, defaultLang }) {
       <div className="min-h-[100dvh] flex flex-col overflow-hidden">
         <header className="absolute inset-x-0 top-0 z-20 flex items-center px-4 py-6 md:px-16 md:py-7">
           <div className="flex-1" />
-          <a
-            href="https://meridianbet.com.cy"
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Meridianbet main site"
-          >
-            <img src={logoUrl} alt="Meridianbet" className="h-8 md:h-10 w-auto" />
-          </a>
+          {showLogo && (
+            <a
+              href="https://meridianbet.com.cy"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Meridianbet main site"
+            >
+              <img src={logoUrl} alt="Meridianbet" className="h-8 md:h-10 w-auto" />
+            </a>
+          )}
           <div className="flex-1 flex items-center justify-end gap-3">
             <LangSwitcher year={year} month={month} lang={lang} allowedLangs={["el", "en"]} />
           </div>
@@ -262,12 +267,13 @@ export default async function CalendarPageShell({ searchParams, defaultLang }) {
           />
           {!isFootball && <SnowOverlay />}
 
-          <div
+          {/* kad je kalendar levo/desno, na desktopu zauzima ~60% širine — druga strana vizuala (maskota) ostaje slobodna */}
+          <FitToVisible
             className={`relative z-10 w-full ${
               isFootball
                 ? "max-w-[1200px] px-3 sm:px-5 md:px-8 lg:px-10 pt-20 md:pt-24 pb-4 md:pb-8"
                 : "max-w-6xl px-4 sm:px-6 md:px-10 lg:px-16 pt-20 md:pt-24 pb-4 md:pb-10"
-            } ${innerMargin}`}
+            } ${pos === "center" ? "" : "md:max-w-[min(1200px,62vw)]"} ${innerMargin}`}
           >
             <h1
               className={`${headingAlign} text-center font-extrabold text-white ${
@@ -348,7 +354,7 @@ export default async function CalendarPageShell({ searchParams, defaultLang }) {
                 className="text-sm md:text-base"
               />
             </div>
-          </div>
+          </FitToVisible>
         </main>
       </div>
     </>

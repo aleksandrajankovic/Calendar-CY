@@ -44,7 +44,7 @@ export async function generateMetadata({ searchParams }) {
       description,
       images: [OG_IMAGE],
     },
-    robots: { index: true, follow: true },
+    robots: { index: false, follow: true, googleBot: { index: false, follow: true, indexifembedded: true } },
   };
 }
 

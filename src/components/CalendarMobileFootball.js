@@ -58,6 +58,23 @@ export default function CalendarMobileFootball({
     }
   }, [selectedIndex, days.length]);
 
+  // Kad se kalendar smanji da stane na ekran (FitToVisible), izabrani dan se ponovo centrira u traci
+  const selectedRef = useRef(selectedIndex);
+  useEffect(() => {
+    selectedRef.current = selectedIndex;
+  }, [selectedIndex]);
+  useEffect(() => {
+    const recenter = () => {
+      const chip = chipRefs.current[selectedRef.current];
+      const strip = stripRef.current;
+      if (!chip || !strip) return;
+      const base = chip.offsetParent === strip ? 0 : strip.offsetLeft;
+      strip.scrollLeft = chip.offsetLeft - base - strip.clientWidth / 2 + chip.offsetWidth / 2;
+    };
+    addEventListener("calendar-fit", recenter);
+    return () => removeEventListener("calendar-fit", recenter);
+  }, []);
+
   // Scroll listeners: dots tracking + swipe hint hide
   useEffect(() => {
     if (!days.length) return;
